@@ -1,183 +1,16 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8"/>
-  <meta name="viewport" content="width=device-width, initial-scale=1"/>
-  <title>Training Tracker</title>
+import React, { useState, useEffect, useMemo } from 'react';
+import {
+  LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer,
+  CartesianGrid, BarChart, Bar, ReferenceLine
+} from 'recharts';
+import {
+  Dumbbell, Activity, TrendingUp, Calendar, User, Plus, Check, X,
+  Trash2, ChevronRight, ChevronLeft, Heart, Bike, Timer, Target,
+  Settings, Zap, Flame, LineChart as LineIcon, Scale, Edit3,
+  ChevronDown, Footprints, Pause, Apple, Droplet, AlertTriangle,
+  Info, Pill, Search
+} from 'lucide-react';
 
-  <!-- Tailwind CSS -->
-  <script src="https://cdn.tailwindcss.com"></script>
-
-  <!-- React 18 -->
-  <script crossorigin src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
-  <script crossorigin src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
-
-  <!-- PropTypes (Recharts 2.x expects it on window) -->
-  <script crossorigin src="https://unpkg.com/prop-types@15.8.1/prop-types.min.js"></script>
-
-  <!-- Recharts 2.x (UMD exposes window.Recharts) -->
-  <script crossorigin src="https://unpkg.com/recharts@2.12.7/umd/Recharts.js"></script>
-
-  <!-- Lucide (vanilla) — exposes window.lucide with all icon data -->
-  <script src="https://unpkg.com/lucide@0.436.0/dist/umd/lucide.min.js"></script>
-
-  <!-- Babel standalone for in-browser JSX compilation -->
-  <script src="https://unpkg.com/@babel/standalone@7.25.6/babel.min.js"></script>
-
-  <style>
-    html, body, #root { height: 100%; }
-    body { margin: 0; background: #09090b; color: #fafafa; }
-    /* Prevent FOUC while Babel compiles */
-    #boot-loader {
-      position: fixed; inset: 0; display: grid; place-items: center;
-      color: #a1a1aa; font: 500 0.75rem/1 ui-sans-serif, system-ui;
-      letter-spacing: 0.2em; text-transform: uppercase; background: #09090b;
-      z-index: 9999;
-    }
-    #boot-loader.gone { display: none; }
-  </style>
-</head>
-<body>
-  <div id="boot-loader">Loading…</div>
-  <div id="root"></div>
-
-  <!-- =========================================================
-       Bridge: expose React/Recharts/Lucide globals into scope,
-       shim window.storage with localStorage, then run the app.
-       ========================================================= -->
-  <script>
-    // ---- localStorage-backed shim for window.storage ----
-    // The original app uses an async window.storage API (Claude artifacts).
-    // We reproduce the same shape using localStorage so persistence works
-    // in a plain browser.
-    (function(){
-      if (window.storage) return;
-      window.storage = {
-        get: async (key) => {
-          const v = localStorage.getItem(key);
-          return v === null ? null : { key, value: v };
-        },
-        set: async (key, value) => {
-          localStorage.setItem(key, value);
-          return { key, value };
-        },
-        delete: async (key) => {
-          localStorage.removeItem(key);
-          return { key, deleted: true };
-        },
-        list: async (prefix = '') => {
-          const keys = [];
-          for (let i = 0; i < localStorage.length; i++) {
-            const k = localStorage.key(i);
-            if (k && k.startsWith(prefix)) keys.push(k);
-          }
-          return { keys, prefix };
-        },
-      };
-    })();
-
-    // ---- Build React-friendly lucide icon components ----
-    // Original code imports named icons from 'lucide-react'. The vanilla
-    // 'lucide' UMD exposes icon node data (an SVG description). We convert
-    // that data into React elements on the fly.
-    (function(){
-      if (!window.lucide || !window.React) {
-        console.error('lucide or React failed to load');
-        return;
-      }
-      const React = window.React;
-
-      // lucide exposes icons under window.lucide.icons as { IconName: [attrs, children] }
-      // or sometimes as { IconName: { toSvg, ... } }. We'll support both shapes.
-      const iconData = window.lucide.icons || window.lucide;
-
-      function makeIconComponent(iconName) {
-        // Try PascalCase first, then look up via lucide
-        const data = iconData[iconName];
-        return React.forwardRef(function LucideIcon(props, ref) {
-          const { size = 24, color = 'currentColor', strokeWidth = 2, className, style, ...rest } = props || {};
-          // iconNode is an array: [ ['path', { d: '...' }], ['circle', {...}], ... ]
-          // For older/newer lucide shapes it may live at data.iconNode or be data itself.
-          const iconNode = (data && data.iconNode) || data;
-          if (!iconNode || !Array.isArray(iconNode)) {
-            // Fallback: empty svg
-            return React.createElement('svg', {
-              ref, xmlns: 'http://www.w3.org/2000/svg', width: size, height: size,
-              viewBox: '0 0 24 24', fill: 'none', stroke: color,
-              strokeWidth, strokeLinecap: 'round', strokeLinejoin: 'round',
-              className, style, ...rest,
-            });
-          }
-          const children = iconNode.map((node, i) => {
-            const [tag, attrs] = node;
-            return React.createElement(tag, { key: i, ...attrs });
-          });
-          return React.createElement('svg', {
-            ref,
-            xmlns: 'http://www.w3.org/2000/svg',
-            width: size, height: size,
-            viewBox: '0 0 24 24',
-            fill: 'none',
-            stroke: color,
-            strokeWidth,
-            strokeLinecap: 'round',
-            strokeLinejoin: 'round',
-            className, style, ...rest,
-          }, children);
-        });
-      }
-
-      // The icons the app uses (from the original imports)
-      const neededIcons = [
-        'Dumbbell','Activity','TrendingUp','Calendar','User','Plus','Check','X',
-        'Trash2','ChevronRight','ChevronLeft','Heart','Bike','Timer','Target',
-        'Settings','Zap','Flame','LineChart','Scale','Edit3',
-        'ChevronDown','Footprints','Pause','Apple','Droplet','AlertTriangle',
-        'Info','Pill','Search'
-      ];
-
-      window.__lucideReact = {};
-      neededIcons.forEach(name => {
-        window.__lucideReact[name] = makeIconComponent(name);
-      });
-    })();
-
-    // Hide the boot loader once Babel has run (after the type="text/babel" block executes).
-    window.__hideBootLoader = function(){
-      const el = document.getElementById('boot-loader');
-      if (el) el.classList.add('gone');
-    };
-  </script>
-
-  <!-- =========================================================
-       The original training_tracker.jsx — inlined verbatim,
-       with only the `import` statements and the `export` keyword
-       stripped (Babel in-browser cannot resolve ES modules).
-       All identifiers from imports are provided in scope below.
-       ========================================================= -->
-  <script type="text/babel" data-presets="react">
-    // Pull in everything the original file's imports provided.
-    const { useState, useEffect, useMemo, useRef, useCallback, Fragment, forwardRef, createElement } = React;
-
-    // From 'recharts'
-    const {
-      LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer,
-      CartesianGrid, BarChart, Bar, ReferenceLine
-    } = window.Recharts;
-
-    // From 'lucide-react' (shimmed via our factory above).
-    // NOTE: The original code aliases LineChart-from-lucide as `LineIcon`
-    // to avoid colliding with Recharts' LineChart. We preserve that alias.
-    const {
-      Dumbbell, Activity, TrendingUp, Calendar, User, Plus, Check, X,
-      Trash2, ChevronRight, ChevronLeft, Heart, Bike, Timer, Target,
-      Settings, Zap, Flame, Scale, Edit3,
-      ChevronDown, Footprints, Pause, Apple, Droplet, AlertTriangle,
-      Info, Pill, Search
-    } = window.__lucideReact;
-    const LineIcon = window.__lucideReact.LineChart;
-
-    // ---- BEGIN original training_tracker.jsx (imports + export default stripped) ----
 // ============================================================
 // CONFIG
 // ============================================================
@@ -608,7 +441,7 @@ async function saveKey(key, value) {
 // ROOT
 // ============================================================
 
-function App() {
+export default function App() {
   const [loaded, setLoaded] = useState(false);
   const [view, setView] = useState('dashboard'); // dashboard | plan | log | cardio | progress | settings
   const [athleteId, setAthleteId] = useState('diego');
@@ -2548,16 +2381,3 @@ function LoadingScreen() {
     </div>
   );
 }
-
-    // ---- END original training_tracker.jsx ----
-
-    // Mount the App (the original's `export default function App()` — with `export default` stripped — defines it here in scope).
-    const container = document.getElementById('root');
-    const root = ReactDOM.createRoot(container);
-    root.render(<App />);
-
-    // Hide boot loader
-    if (window.__hideBootLoader) window.__hideBootLoader();
-  </script>
-</body>
-</html>
